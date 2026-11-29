@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.fasttool.RunMethod
 import dev.fasttool.SetupPrefs
+import dev.fasttool.StoredProfile
 import dev.fasttool.fastboot.HostState
 import dev.fasttool.fastboot.UsbFastbootManager
 import kotlinx.coroutines.delay
@@ -188,6 +189,23 @@ fun TerminalScreen() {
         }
     }
 
+    fun onInstallProfile(profile: StoredProfile) {
+        scope.launch {
+            append("Install profile: ${profile.title}", LineType.System)
+            for (part in profile.partitions) {
+                val uriStr = profile.imageUris[part] ?: continue
+                val uri = Uri.parse(uriStr)
+                append("Flashing $part…")
+                usbManager.flash(part, uri)
+                    .onSuccess { append(it, LineType.Success) }
+                    .onFailure { append("Failed: ${it.message}", LineType.Error) }
+            }
+            usbManager.setReadyFromCurrent()
+            append("Profile install finished.", LineType.System)
+            listState.animateScrollToItem(lines.lastIndex.coerceAtLeast(0))
+        }
+    }
+
     var lastAdbNotice by remember { mutableStateOf(false) }
     LaunchedEffect(hostState) {
         when (hostState) {
@@ -322,5 +340,9 @@ fun TerminalScreen() {
     }
 
     if (showFlash) FlashSheet(onDismiss = { showFlash = false }, onFlash = { part, uri -> onSingleFlash(part, uri) })
-    if (showTemplates) TemplatesSheet(onDismiss = { showTemplates = false }, onFlash = { template, images -> onTemplateFlash(template, images) })
+    if (showTemplates) TemplatesSheet(
+        onDismiss = { showTemplates = false },
+        onFlash = { template, images -> onTemplateFlash(template, images) },
+        onInstallProfile = { profile -> onInstallProfile(profile) }
+    )
 }
