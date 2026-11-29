@@ -1,5 +1,6 @@
 package dev.fasttool.ui
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,7 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
@@ -27,11 +30,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.fasttool.ProfileStore
+import dev.fasttool.StoredProfile
 
 data class FlashTemplate(
     val id: String,
@@ -59,20 +65,38 @@ val TEMPLATES = listOf(
 @Composable
 fun TemplatesSheet(
     onDismiss: () -> Unit,
-    onFlash: (template: FlashTemplate, images: Map<String, Uri>) -> Unit
+    onFlash: (template: FlashTemplate, images: Map<String, Uri>) -> Unit,
+    onInstallProfile: (StoredProfile) -> Unit = {},
+    profilesVersion: Int = 0
 ) {
+    val context = LocalContext.current
+    val store = remember { ProfileStore(context) }
+    var profiles by remember(profilesVersion) { mutableStateOf(store.list()) }
+
     var selected by remember { mutableStateOf<FlashTemplate?>(null) }
     val imageUris = remember { mutableStateMapOf<String, Uri>() }
     var pickingPartition by remember { mutableStateOf<String?>(null) }
+    var savedNotice by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         val part = pickingPartition
         if (uri != null && part != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+            }
             imageUris[part] = uri
         }
         pickingPartition = null
+    }
+
+    fun refreshProfiles() {
+        profiles = store.list()
     }
 
     ModalBottomSheet(
@@ -83,6 +107,7 @@ fun TemplatesSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -96,7 +121,7 @@ fun TemplatesSheet(
 
             Text(
                 text = if (selected == null) {
-                    "Choose a flash profile"
+                    "Saved profiles and flash templates"
                 } else {
                     selected!!.description
                 },
@@ -104,14 +129,57 @@ fun TemplatesSheet(
                 color = Color(0xFF767676)
             )
 
+            savedNotice?.let {
+                Text(it, color = Color(0xFF4ADE80), fontSize = 12.sp)
+            }
+
             val current = selected
             if (current == null) {
+                // Saved profiles first
+                if (profiles.isNotEmpty()) {
+                    Text(
+                        text = "Profiles",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFB0B0B0),
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    profiles.forEach { p ->
+                        ProfileCard(
+                            profile = FlashProfile(
+                                id = p.id,
+                                title = p.title,
+                                subtitle = p.subtitle,
+                                tags = p.tags,
+                                badge = p.badge
+                            ),
+                            onInstall = {
+                                onInstallProfile(p)
+                                onDismiss()
+                            },
+                            onDelete = {
+                                store.delete(p.id)
+                                refreshProfiles()
+                                savedNotice = "Deleted ${p.title}"
+                            }
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Templates",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFB0B0B0),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
                 TEMPLATES.forEach { template ->
                     TemplateCard(
                         template = template,
                         onClick = {
                             selected = template
                             imageUris.clear()
+                            savedNotice = null
                         }
                     )
                 }
@@ -179,6 +247,40 @@ fun TemplatesSheet(
                     )
                 ) {
                     Text(text = "Flash", fontWeight = FontWeight.SemiBold)
+                }
+
+                Button(
+                    onClick = {
+                        if (!allSelected) return@Button
+                        val id = "${current.id}_${System.currentTimeMillis()}"
+                        val stored = StoredProfile(
+                            id = id,
+                            title = current.title,
+                            subtitle = current.partitions.joinToString(" · ") + " · profile",
+                            tags = current.partitions,
+                            badge = "Saved",
+                            partitions = current.partitions,
+                            imageUris = imageUris.mapValues { it.value.toString() }
+                        )
+                        store.save(stored)
+                        refreshProfiles()
+                        savedNotice = "Profile saved"
+                        selected = null
+                        imageUris.clear()
+                    },
+                    enabled = allSelected,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF2A2A2A),
+                        contentColor = Color(0xFFE8E8E8),
+                        disabledContainerColor = Color(0xFF222222),
+                        disabledContentColor = Color(0xFF555555)
+                    )
+                ) {
+                    Text(text = "Save as profile", fontWeight = FontWeight.SemiBold)
                 }
 
                 TextButton(
