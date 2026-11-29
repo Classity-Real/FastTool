@@ -23,7 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -57,7 +57,6 @@ fun ProfileCard(
                 .fillMaxWidth()
                 .padding(20.dp)
         ) {
-            // Header: icon · title/subtitle · badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -75,7 +74,7 @@ fun ProfileCard(
                         modifier = Modifier.size(26.dp)
                     )
                 }
-                Spacer(Modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = profile.title,
@@ -96,7 +95,7 @@ fun ProfileCard(
                         color = Color(0xFF2A2A2A)
                     ) {
                         Text(
-                            text = profile.badge,
+                            text = profile.badge!!,
                             color = Color(0xFFB0B0B0),
                             fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -105,7 +104,6 @@ fun ProfileCard(
                 }
             }
 
-            // Tags
             if (profile.tags.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
@@ -130,7 +128,6 @@ fun ProfileCard(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Actions: Install · Delete Profile
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
